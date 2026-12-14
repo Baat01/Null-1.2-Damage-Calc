@@ -71,9 +71,18 @@ function performCalculations() {
 	var zProtectAlerted = false;
 	var numMovesP1 = p1.moves.length;
 	var numMovesP2 = p2.moves.length;
-	var maxMoves = Math.max(numMovesP1, numMovesP2, (typeof is8MovesEnabled === "function" && is8MovesEnabled()) ? 8 : 4);
+	var is8Enabled = typeof is8MovesEnabled === "function" && is8MovesEnabled();
+	var maxMoves = Math.max(numMovesP1, numMovesP2, is8Enabled ? 8 : 4);
+	var isValidSlotMove = function (move) {
+		if (!move || !move.name) return false;
+		var n = String(move.name).trim();
+		return n !== "" && n !== "(No Move)";
+	};
+	var lastVisibleIdxP1 = 3;
+	var lastVisibleIdxP2 = 3;
 	for (var i = 0; i < maxMoves; i++) {
 		// P1
+		var hasMoveP1 = i < 4 || (is8Enabled && i < numMovesP1 && isValidSlotMove(p1.moves[i]));
 		if (i < numMovesP1 && damageResults[0] && damageResults[0][i] && p1.moves[i]) {
 			result = damageResults[0][i];
 			maxDamage = result.range()[1] * p1.moves[i].hits;
@@ -81,10 +90,12 @@ function performCalculations() {
 				alert('Although only possible while hacking, Z-Moves fully damage through protect without a Z-Crystal');
 				zProtectAlerted = true;
 			}
-			p1.maxDamages.push({moveOrder: i, maxDamage: maxDamage});
-			p1.maxDamages.sort(function (firstMove, secondMove) {
-				return secondMove.maxDamage - firstMove.maxDamage;
-			});
+			if (hasMoveP1) {
+				p1.maxDamages.push({moveOrder: i, maxDamage: maxDamage});
+				p1.maxDamages.sort(function (firstMove, secondMove) {
+					return secondMove.maxDamage - firstMove.maxDamage;
+				});
+			}
 			var mName1 = p1.moves[i].name || "(No Move)";
 			$(resultLocations[0][i].move + " + label").text(mName1.replace("Hidden Power", "HP"));
 			$(resultLocations[0][i].damage).text(result.moveDesc(notation));
@@ -92,8 +103,18 @@ function performCalculations() {
 			$(resultLocations[0][i].move + " + label").text("(No Move)");
 			$(resultLocations[0][i].damage).text("??? - ???%");
 		}
+		if (i >= 4 && resultLocations[0][i]) {
+			var $inputP1 = $(resultLocations[0][i].move);
+			$inputP1.closest(".extra-moveslot").toggleClass("hidden-moves", !hasMoveP1);
+			if (hasMoveP1) {
+				lastVisibleIdxP1 = i;
+			} else {
+				$inputP1.prop("checked", false).removeClass("locked-move");
+			}
+		}
 
 		// P2
+		var hasMoveP2 = i < 4 || (is8Enabled && i < numMovesP2 && isValidSlotMove(p2.moves[i]));
 		if (i < numMovesP2 && damageResults[1] && damageResults[1][i] && p2.moves[i]) {
 			result = damageResults[1][i];
 			maxDamage = result.range()[1] * p2.moves[i].hits;
@@ -101,16 +122,39 @@ function performCalculations() {
 				alert('Although only possible while hacking, Z-Moves fully damage through protect without a Z-Crystal');
 				zProtectAlerted = true;
 			}
-			p2.maxDamages.push({moveOrder: i, maxDamage: maxDamage});
-			p2.maxDamages.sort(function (firstMove, secondMove) {
-				return secondMove.maxDamage - firstMove.maxDamage;
-			});
+			if (hasMoveP2) {
+				p2.maxDamages.push({moveOrder: i, maxDamage: maxDamage});
+				p2.maxDamages.sort(function (firstMove, secondMove) {
+					return secondMove.maxDamage - firstMove.maxDamage;
+				});
+			}
 			var mName2 = p2.moves[i].name || "(No Move)";
 			$(resultLocations[1][i].move + " + label").text(mName2.replace("Hidden Power", "HP"));
 			$(resultLocations[1][i].damage).text(result.moveDesc(notation));
 		} else if (resultLocations[1][i]) {
 			$(resultLocations[1][i].move + " + label").text("(No Move)");
 			$(resultLocations[1][i].damage).text("??? - ???%");
+		}
+		if (i >= 4 && resultLocations[1][i]) {
+			var $inputP2 = $(resultLocations[1][i].move);
+			$inputP2.closest(".extra-moveslot").toggleClass("hidden-moves", !hasMoveP2);
+			if (hasMoveP2) {
+				lastVisibleIdxP2 = i;
+			} else {
+				$inputP2.prop("checked", false).removeClass("locked-move");
+			}
+		}
+	}
+	for (var k = 3; k < 8; k++) {
+		if (resultLocations[0][k]) {
+			$(resultLocations[0][k].move + " + label")
+				.toggleClass("btn-bottom", k === lastVisibleIdxP1)
+				.toggleClass("btn-mid", k !== lastVisibleIdxP1);
+		}
+		if (resultLocations[1][k]) {
+			$(resultLocations[1][k].move + " + label")
+				.toggleClass("btn-bottom", k === lastVisibleIdxP2)
+				.toggleClass("btn-mid", k !== lastVisibleIdxP2);
 		}
 	}
 

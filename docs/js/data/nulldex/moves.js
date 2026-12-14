@@ -7316,7 +7316,8 @@ exports.BattleMovedex = {
         "flags": {
             "protect": 1,
             "mirror": 1,
-            "contact": 1
+            "contact": 1,
+            "slicing": 1
         },
         "name": "Shadow Claw",
         "basePower": 70,

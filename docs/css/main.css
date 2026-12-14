@@ -2942,8 +2942,3 @@ html.enable-8-moves .move-result-group {
     margin-bottom: 1.5em;
 }
 
-html.enable-8-moves label[for="resultMoveL4"],
-html.enable-8-moves label[for="resultMoveR4"] {
-    border-radius: 0;
-}
-

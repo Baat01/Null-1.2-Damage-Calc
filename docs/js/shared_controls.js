@@ -3201,7 +3201,6 @@ function normalizeTrainerIconSpeciesName(pok_name) {
 	else if (pok_name == "Pumpkaboo-Super") pok_name = "Pumpkaboo";
 	else if (pok_name == "Mime Jr.") pok_name = "Mime%20Jr";
 	else if (pok_name == "Aegislash-Shield") pok_name = "Aegislash";
-	else if (pok_name == "Minior-Meteor") pok_name = "Minior";
 	else if (pok_name == "Darmanitan-Galar-Zen") pok_name = "Darmanitan-Zen-Mode-Galar";
 	else if (pok_name == "Darmanitan-Zen-Mode") pok_name = "Darmanitan-Zen";
 	else if (pok_name == "Darmanitan-Zen-Mode-Galar") pok_name = "Darmanitan-Zen-Mode-Galar";
@@ -3250,9 +3249,6 @@ function getSrcImgPokemon(poke, alwaysFullSizeIcon) {
 	// Icon file is Type-Null.png (not Type:-Null.png from space/colon rules)
 	if (poke.name === "Type: Null") {
 		iconName = "Type-Null";
-	}
-	if (poke.name === "Minior-Meteor") {
-		iconName = "Minior";
 	}
 	if (poke.name === "Darmanitan-Galar-Zen" || poke.name === "Darmanitan-Zen-Mode-Galar") {
 		iconName = "Darmanitan-Zen-Mode-Galar";
@@ -4215,12 +4211,18 @@ function apply8MovesMode(enabled) {
 	}
 	var extraSlots = document.querySelectorAll(".extra-moveslot");
 	for (var i = 0; i < extraSlots.length; i++) {
-		extraSlots[i].classList.toggle("hidden-moves", !enabled);
+		var isTopResultSlot = !!(extraSlots[i].closest && extraSlots[i].closest(".move-result-group"));
+		if (!enabled) {
+			extraSlots[i].classList.add("hidden-moves");
+		} else if (!isTopResultSlot) {
+			extraSlots[i].classList.remove("hidden-moves");
+		}
 	}
 	if (!enabled) {
-		var checkedExtra = document.querySelector(".extra-moveslot input.result-move:checked");
-		if (checkedExtra) {
-			checkedExtra.checked = false;
+		var extraInputs = document.querySelectorAll(".extra-moveslot input.result-move");
+		for (var j = 0; j < extraInputs.length; j++) {
+			extraInputs[j].checked = false;
+			extraInputs[j].classList.remove("locked-move");
 		}
 	}
 	if (typeof performCalculations === "function") {

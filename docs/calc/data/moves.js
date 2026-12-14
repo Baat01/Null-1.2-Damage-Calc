@@ -4147,6 +4147,7 @@ var SV_PATCH = {
     'Razor Shell': { isSlicing: true },
     'Sacred Sword': { isSlicing: true },
     Sandstorm: { isWind: true },
+    'Shadow Claw': { isSlicing: true },
     Slash: { isSlicing: true },
     'Solar Blade': { isSlicing: true },
     Tailwind: { isWind: true },

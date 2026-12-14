@@ -61,11 +61,16 @@ function monToShowdownText(mon, { stripItems = false } = {}) {
 
     // Sanitize species: ensure no nickname or parentheses leaks into the species name
     if (typeof species === "string" && species.indexOf("(") !== -1) {
+        const basePart = species.split("(")[0].trim();
         const parenMatch = species.match(/\(([^)]+)\)/);
-        if (parenMatch && typeof calc !== "undefined" && calc.SPECIES && calc.SPECIES[9] && calc.SPECIES[9][parenMatch[1].trim()]) {
-            species = parenMatch[1].trim();
+        const parenPart = parenMatch ? parenMatch[1].trim() : "";
+        const combinedForm = basePart && parenPart ? `${basePart}-${parenPart}` : "";
+        if (combinedForm && typeof calc !== "undefined" && calc.SPECIES && calc.SPECIES[9] && calc.SPECIES[9][combinedForm]) {
+            species = combinedForm;
+        } else if (parenPart && typeof calc !== "undefined" && calc.SPECIES && calc.SPECIES[9] && calc.SPECIES[9][parenPart]) {
+            species = parenPart;
         } else {
-            species = species.split("(")[0].trim();
+            species = basePart;
         }
     }
 
@@ -106,7 +111,14 @@ function monToShowdownText(mon, { stripItems = false } = {}) {
     if (mon.speedIV     !== undefined && mon.speedIV     < 31) ivParts.push(`${mon.speedIV} Spe`);
     if (ivParts.length) text += `IVs: ${ivParts.join(" / ")}\n`;
 
-    if (mon.nature && mon.nature !== "None") text += `${mon.nature} Nature\n`;
+    const rawNature = mon.nature || mon.natureName;
+    if (rawNature && rawNature !== "None") {
+        const cleanedNature = String(rawNature).trim().replace(/\s+Nature$/i, "").trim();
+        if (cleanedNature) {
+            const normNature = cleanedNature.charAt(0).toUpperCase() + cleanedNature.slice(1).toLowerCase();
+            text += `${normNature} Nature\n`;
+        }
+    }
 
     // Moves
     const moves = mon.moveNames || mon.moves;
@@ -169,6 +181,7 @@ function processPayload(data, { stripItems = false } = {}) {
     wipeOldMgbaSets();
 
     let importedCount = 0;
+    const importBlocks = [];
 
     // Helper to clean up any legacy sets saved under this mon's nickname
     function cleanupOldNicknameSet(mon, species) {
@@ -198,7 +211,7 @@ function processPayload(data, { stripItems = false } = {}) {
             const text = monToShowdownText(mon, { stripItems });
             if (text) {
                 console.log(`[mGBA Sync] Party export (${setName}):\n` + text);
-                addSets(text, setName);
+                importBlocks.push(text);
                 importedCount++;
             }
         });
@@ -215,10 +228,14 @@ function processPayload(data, { stripItems = false } = {}) {
             const text = monToShowdownText(slotData, { stripItems });
             if (text) {
                 console.log(`[mGBA Sync] Box export (${setName}):\n` + text);
-                addSets(text, setName);
+                importBlocks.push(text);
                 importedCount++;
             }
         });
+    }
+
+    if (importBlocks.length > 0) {
+        addSets(importBlocks.join("\n\n"), setName);
     }
 
     return importedCount;
@@ -408,7 +425,7 @@ function injectUI() {
     syncBox.innerHTML = `
         <!-- Auto-Sync Header Badge with Companion Repo Link -->
         <div style="display:flex; justify-content:center; align-items:center; margin-bottom:10px;">
-            <a href="https://github.com/Baat01/vs-link-null" target="_blank" rel="noopener noreferrer" class="mgba-sync-title-badge" title="Access mGBA Auto-Sync repository (vs-link-null)">Auto-Sync (Not updated yet for 1.2.5)</a>
+            <a href="https://github.com/Baat01/vs-link-null" target="_blank" rel="noopener noreferrer" class="mgba-sync-title-badge" title="Access mGBA Auto-Sync repository (vs-link-null)">Auto-Sync (Not updated yet for 1.2.6)</a>
         </div>
         <!-- Row 1: action buttons + live status -->
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">

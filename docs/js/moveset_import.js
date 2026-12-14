@@ -232,6 +232,95 @@ function appendMegaExportsForPokemon(basePokemon) {
 	return parts.length ? "\n\n" + parts.join("\n\n") : "";
 }
 
+/** Multi-form groups that auto-expand on import so all switchable forms are available in the box. */
+var MULTI_FORM_IMPORT_GROUPS = [
+	["Rotom", "Rotom-Heat", "Rotom-Wash", "Rotom-Frost", "Rotom-Fan", "Rotom-Mow"]
+];
+
+/** Return all other form species names in the same multi-form group as speciesName. */
+function getMultiFormGroupSpeciesNames(speciesName) {
+	if (!speciesName) return [];
+	for (var g = 0; g < MULTI_FORM_IMPORT_GROUPS.length; g++) {
+		var group = MULTI_FORM_IMPORT_GROUPS[g];
+		if (group.indexOf(speciesName) !== -1) {
+			var others = [];
+			for (var i = 0; i < group.length; i++) {
+				if (group[i] !== speciesName) others.push(group[i]);
+			}
+			return others;
+		}
+	}
+	return [];
+}
+
+/** Resolve the ability for a cloned alternate form: keep source ability if valid for that form, else form's default ability. */
+function getAlternateFormAbility(baseAbility, formSpeciesName) {
+	var spec = (typeof pokedex !== "undefined" && pokedex[formSpeciesName])
+		? pokedex[formSpeciesName]
+		: (typeof calc !== "undefined" && calc.SPECIES && calc.SPECIES[9] ? calc.SPECIES[9][formSpeciesName] : null);
+	var abMap = spec && spec.abilities ? spec.abilities : null;
+	if (baseAbility && abMap) {
+		for (var k in abMap) {
+			if (Object.prototype.hasOwnProperty.call(abMap, k) && abMap[k] === baseAbility) {
+				return baseAbility;
+			}
+		}
+	}
+	if (abMap && (abMap[0] || abMap["0"])) {
+		return abMap[0] || abMap["0"];
+	}
+	return baseAbility || undefined;
+}
+
+/** Clone a parsed/saved set object for an alternate form, strictly preserving nature, IVs, EVs, level, item, teraType, and moves. */
+function buildAlternateFormSetObjFromBasePoke(basePoke, formSpeciesName) {
+	if (!basePoke || !formSpeciesName) return null;
+	var speciesTable = (typeof pokedex !== "undefined" && pokedex)
+		? pokedex
+		: (typeof calc !== "undefined" && calc.SPECIES && calc.SPECIES[9] ? calc.SPECIES[9] : null);
+	if (!speciesTable || !speciesTable[formSpeciesName]) return null;
+	var evs = basePoke.evs ? Object.assign({}, basePoke.evs) : undefined;
+	var ivs = basePoke.ivs ? Object.assign({}, basePoke.ivs) : undefined;
+	var moves = Array.isArray(basePoke.moves) ? basePoke.moves.slice() : [];
+	var altPoke = {
+		name: formSpeciesName,
+		nameProp: basePoke.nameProp,
+		level: basePoke.level,
+		ability: getAlternateFormAbility(basePoke.ability, formSpeciesName),
+		item: basePoke.item,
+		nature: basePoke.nature,
+		evs: evs,
+		ivs: ivs,
+		moves: moves,
+		isCustomSet: true
+	};
+	if (basePoke.teraType !== undefined) {
+		altPoke.teraType = basePoke.teraType;
+	}
+	if (typeof resolveSetdexKey === "function" && typeof setdex !== "undefined") {
+		var setdexKey = resolveSetdexKey(formSpeciesName);
+		var existingSet = setdex[setdexKey] && setdex[setdexKey][basePoke.nameProp] ? setdex[setdexKey][basePoke.nameProp] : null;
+		if (existingSet && existingSet.index !== undefined) altPoke.index = existingSet.index;
+	}
+	return altPoke;
+}
+
+/** Auto-save sibling forms for multi-form Pokémon (e.g. all 6 Rotom forms), skipping forms explicitly provided in the same import batch. */
+function appendMultiFormSavesForSpecies(basePoke, explicitSpeciesMap) {
+	if ($("#randoms").prop("checked")) return;
+	if (!basePoke || !basePoke.name) return;
+	var siblingForms = getMultiFormGroupSpeciesNames(basePoke.name);
+	for (var i = 0; i < siblingForms.length; i++) {
+		var formName = siblingForms[i];
+		if (explicitSpeciesMap && explicitSpeciesMap[formName]) continue;
+		var altPoke = buildAlternateFormSetObjFromBasePoke(basePoke, formName);
+		if (altPoke) {
+			addToDex(altPoke);
+			if (explicitSpeciesMap) explicitSpeciesMap[formName] = true;
+		}
+	}
+}
+
 /** When Import Megas Automatically is on: also save each mega form with the same spread as the base set. */
 function appendMegaSavesForSpecies(basePoke) {
 	if (typeof importMegasAutoIsOn !== "function" || !importMegasAutoIsOn()) return;
@@ -356,6 +445,7 @@ $(document).on("click", ".save-to-box", function () {
 		}
 		addToDex(poke);
 		appendMegaSavesForSpecies(poke);
+		appendMultiFormSavesForSpecies(poke);
 	}
 });
 
@@ -479,7 +569,14 @@ function statToLegacyStat(stat) {
 	}
 }
 
-function getStats(currentPoke, rows, offset) {
+function normalizeNatureName(raw) {
+	if (!raw || typeof raw !== "string") return "";
+	var cleaned = raw.trim().replace(/\s+Nature$/i, "").trim();
+	if (!cleaned) return "";
+	return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
+}
+
+function getStats(currentPoke, rows, offset, endOffset) {
 	currentPoke.nature = "Serious";
 	var currentEV;
 	var currentIV;
@@ -487,48 +584,60 @@ function getStats(currentPoke, rows, offset) {
 	var currentTeraType;
 	var currentNature;
 	currentPoke.level = 100;
-	for (var x = offset; x < offset + 9; x++) {
-		var currentRow = rows[x] ? rows[x].split(/[/:]/) : '';
+	var limit = typeof endOffset === "number" ? Math.min(endOffset, rows.length) : Math.min(offset + 16, rows.length);
+	for (var x = offset; x < limit; x++) {
+		var rawLine = rows[x] ? rows[x].trim() : "";
+		if (!rawLine) break;
+		var currentRow = rawLine.split(/[/:]/);
 		var evs = {};
 		var ivs = {};
-		var ev;
 		var j;
 
-		switch (currentRow[0]) {
+		switch (currentRow[0].trim()) {
 		case 'Level':
-			currentPoke.level = parseInt(currentRow[1].trim());
+			currentPoke.level = parseInt(currentRow[1].trim(), 10);
 			break;
 		case 'EVs':
 			for (j = 1; j < currentRow.length; j++) {
-				currentEV = currentRow[j].trim().split(" ");
-				currentEV[1] = statToLegacyStat(currentEV[1].toLowerCase());
-				evs[currentEV[1]] = parseInt(currentEV[0]);
+				currentEV = currentRow[j].trim().split(/\s+/);
+				if (currentEV.length >= 2) {
+					var evStat = statToLegacyStat(currentEV[1].toLowerCase());
+					if (evStat) evs[evStat] = parseInt(currentEV[0], 10);
+				}
 			}
 			currentPoke.evs = evs;
 			break;
 		case 'IVs':
 			for (j = 1; j < currentRow.length; j++) {
-				currentIV = currentRow[j].trim().split(" ");
-				currentIV[1] = statToLegacyStat(currentIV[1].toLowerCase());
-				ivs[currentIV[1]] = parseInt(currentIV[0]);
+				currentIV = currentRow[j].trim().split(/\s+/);
+				if (currentIV.length >= 2) {
+					var ivStat = statToLegacyStat(currentIV[1].toLowerCase());
+					if (ivStat) ivs[ivStat] = parseInt(currentIV[0], 10);
+				}
 			}
 			currentPoke.ivs = ivs;
 			break;
-
+		case 'Nature':
+			if (currentRow[1]) {
+				var colonNat = normalizeNatureName(currentRow[1]);
+				if (colonNat) currentPoke.nature = colonNat;
+			}
+			break;
 		}
-		currentAbility = rows[x] ? rows[x].trim().split(":") : '';
-		if (currentAbility[0] == "Ability") {
+		currentAbility = rawLine.split(":");
+		if (currentAbility[0].trim() == "Ability" && currentAbility[1]) {
 			currentPoke.ability = currentAbility[1].trim();
 		}
 
-		currentTeraType = rows[x] ? rows[x].trim().split(":") : '';
-		if (currentTeraType[0] == "Tera Type") {
+		currentTeraType = rawLine.split(":");
+		if (currentTeraType[0].trim() == "Tera Type" && currentTeraType[1]) {
 			currentPoke.teraType = currentTeraType[1].trim();
 		}
 
-		currentNature = rows[x] ? rows[x].trim().split(" ") : '';
-		if (currentNature[1] == "Nature" && currentNature[2] != "Power") {
-			currentPoke.nature = currentNature[0];
+		currentNature = rawLine.split(/\s+/);
+		if (currentNature[1] && currentNature[1].toLowerCase() == "nature" && currentNature[2] != "Power") {
+			var parsedNat = normalizeNatureName(currentNature[0]);
+			if (parsedNat) currentPoke.nature = parsedNat;
 		}
 	}
 	return currentPoke;
@@ -543,16 +652,22 @@ function getItem(currentRow, j) {
 	}
 }
 
-function getMoves(currentPoke, rows, offset) {
+function getMoves(currentPoke, rows, offset, endOffset) {
 	var movesFound = false;
 	var moves = [];
-	for (var x = offset; x < offset + 12; x++) {
+	var limit = typeof endOffset === "number" ? Math.min(endOffset, rows.length) : Math.min(offset + 20, rows.length);
+	for (var x = offset; x < limit; x++) {
 		if (rows[x]) {
-			if (rows[x][0] == "-") {
+			var trimmed = rows[x].trim();
+			if (trimmed.charAt(0) == "-") {
 				movesFound = true;
-				var move = rows[x].substr(2, rows[x].length - 2).replace("[", "").replace("]", "").replace("  ", "").trim();
+				var move = trimmed.replace(/^-\s*/, "").replace(/\[/g, "").replace(/\]/g, "").replace(/\s{2,}/g, " ").trim();
 				if (moves.length < 8) {
 					moves.push(move);
+				}
+			} else if (!trimmed) {
+				if (movesFound == true) {
+					break;
 				}
 			} else {
 				if (movesFound == true) {
@@ -657,38 +772,75 @@ function updateDex(customsets) {
 	if (typeof queueBox2SetIdsSync === "function") queueBox2SetIdsSync();
 }
 
+function findSetHeaderSpecies(row) {
+	if (!row) return null;
+	var trimmedLine = row.trim();
+	if (!trimmedLine || trimmedLine.charAt(0) === "-") return null;
+	var parts = trimmedLine.split(/[()@]/);
+	for (var j = 0; j < parts.length; j++) {
+		var candidate = checkExeptions(parts[j].trim());
+		if (calc.SPECIES[9][candidate] !== undefined) {
+			return { speciesName: candidate, parts: parts, matchIndex: j };
+		}
+	}
+	return null;
+}
+
 function addSets(pokes, name) {
-	var rows = pokes.split("\n");
-	var currentRow;
-	var currentPoke;
+	var rows = pokes.split(/\r?\n/);
+	var importedPokes = [];
+	var explicitSpeciesMap = {};
 	var addedpokes = 0;
 	for (var i = 0; i < rows.length; i++) {
-		currentRow = rows[i].split(/[()@]/);
-		for (var j = 0; j < currentRow.length; j++) {
-			currentRow[j] = checkExeptions(currentRow[j].trim());
-			if (calc.SPECIES[9][currentRow[j].trim()] !== undefined) {
-				currentPoke = calc.SPECIES[9][currentRow[j].trim()];
-				currentPoke.name = currentRow[j].trim();
-				currentPoke.item = getItem(currentRow, j + 1);
-				if (name && typeof name === "string" && name.trim() !== "") {
-					currentPoke.nameProp = name.trim();
-				} else if (j === 1 && currentRow[0].trim()) {
-					currentPoke.nameProp = currentRow[0].trim();
-				} else {
-					currentPoke.nameProp = "Custom Set";
-				}
-				currentPoke.isCustomSet = true;
+		var headerMatch = findSetHeaderSpecies(rows[i]);
+		if (headerMatch) {
+			var speciesName = headerMatch.speciesName;
+			var currentRow = headerMatch.parts;
+			var j = headerMatch.matchIndex;
+			// Find end of this Pokémon's block (blank line or next Pokémon header)
+			var blockEnd = i + 1;
+			while (blockEnd < rows.length) {
+				var nextLine = rows[blockEnd].trim();
+				if (!nextLine) break;
+				if (findSetHeaderSpecies(rows[blockEnd])) break;
+				blockEnd++;
+			}
+			var currentPoke = Object.assign({}, calc.SPECIES[9][speciesName]);
+			delete currentPoke.evs;
+			delete currentPoke.ivs;
+			delete currentPoke.item;
+			delete currentPoke.ability;
+			delete currentPoke.teraType;
+			delete currentPoke.nature;
+			delete currentPoke.moves;
+			delete currentPoke.level;
+			currentPoke.name = speciesName;
+			currentPoke.item = getItem(currentRow, j + 1);
+			if (name && typeof name === "string" && name.trim() !== "") {
+				currentPoke.nameProp = name.trim();
+			} else if (j === 1 && currentRow[0].trim()) {
+				currentPoke.nameProp = currentRow[0].trim();
+			} else {
+				currentPoke.nameProp = "Custom Set";
+			}
+			currentPoke.isCustomSet = true;
+			if (rows[i + 1]) {
 				currentPoke.ability = getAbility(rows[i + 1].split(":"));
 				currentPoke.teraType = getTeraType(rows[i + 1].split(":"));
-				currentPoke = getStats(currentPoke, rows, i + 1);
-				currentPoke = getMoves(currentPoke, rows, i);
-				addToDex(currentPoke);
-				addBoxed(currentPoke);
-				appendMegaSavesForSpecies(currentPoke);
-				addedpokes++;
-				break;
 			}
+			currentPoke = getStats(currentPoke, rows, i + 1, blockEnd);
+			currentPoke = getMoves(currentPoke, rows, i + 1, blockEnd);
+			addToDex(currentPoke);
+			addBoxed(currentPoke);
+			appendMegaSavesForSpecies(currentPoke);
+			explicitSpeciesMap[currentPoke.name] = true;
+			importedPokes.push(currentPoke);
+			addedpokes++;
+			i = blockEnd - 1;
 		}
+	}
+	for (var p = 0; p < importedPokes.length; p++) {
+		appendMultiFormSavesForSpecies(importedPokes[p], explicitSpeciesMap);
 	}
 	if (addedpokes > 0) {
 		$(allPokemon("#importedSetsOptions")).css("display", "inline");
@@ -699,6 +851,21 @@ function addSets(pokes, name) {
 
 function checkExeptions(poke) {
 	switch (poke) {
+	case 'Rotom-H':
+		poke = "Rotom-Heat";
+		break;
+	case 'Rotom-W':
+		poke = "Rotom-Wash";
+		break;
+	case 'Rotom-F':
+		poke = "Rotom-Frost";
+		break;
+	case 'Rotom-S':
+		poke = "Rotom-Fan";
+		break;
+	case 'Rotom-C':
+		poke = "Rotom-Mow";
+		break;
 	case 'Aegislash':
 		poke = "Aegislash-Blade";
 		break;
