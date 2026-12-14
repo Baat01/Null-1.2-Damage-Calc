@@ -3198,7 +3198,16 @@ function normalizeTrainerIconSpeciesName(pok_name) {
 	else if (pok_name == "Tauros-Paldea-Water") pok_name = "Tauros-Paldea-Aqua";
 	else if (pok_name == "Tauros-Paldea-Fire") pok_name = "Tauros-Paldea-Blaze";
 	else if (pok_name == "Tauros-Paldea") pok_name = "Tauros-Paldea-Combat";
-	else if (pok_name == "Pumpkaboo-Super") pok_name = "Pumpkaboo";
+	else if (/^pumpkaboo-/i.test(String(pok_name || "").replace(/ /g, "-"))) pok_name = "Pumpkaboo";
+	else if (pok_name == "Ogerpon-Teal-Tera") pok_name = "Ogerpon";
+	else if (pok_name == "Ogerpon-Wellspring-Tera") pok_name = "Ogerpon-Wellspring";
+	else if (pok_name == "Ogerpon-Hearthflame-Tera") pok_name = "Ogerpon-Hearthflame";
+	else if (pok_name == "Ogerpon-Cornerstone-Tera") pok_name = "Ogerpon-Cornerstone";
+	else if (pok_name == "Polteageist-Antique") pok_name = "Polteageist";
+	else if (pok_name == "Sinistea-Antique") pok_name = "Sinistea";
+	else if (pok_name == "Poltchageist-Artisan") pok_name = "Poltchageist";
+	else if (pok_name == "Sinistcha-Masterpiece") pok_name = "Sinistcha";
+	else if (pok_name == "Vivillon-Fancy" || pok_name == "Vivillon-Pokeball") pok_name = "Vivillon";
 	else if (pok_name == "Mime Jr.") pok_name = "Mime%20Jr";
 	else if (pok_name == "Aegislash-Shield") pok_name = "Aegislash";
 	else if (pok_name == "Darmanitan-Galar-Zen") pok_name = "Darmanitan-Zen-Mode-Galar";
@@ -3259,8 +3268,35 @@ function getSrcImgPokemon(poke, alwaysFullSizeIcon) {
 	if (poke.name === "Floette-Mega") {
 		iconName = "Floette-Eternal-Mega";
 	}
-	if (poke.name === "Pumpkaboo-Super") {
+	if (/^pumpkaboo-/i.test(String(poke.name || "").replace(/ /g, "-"))) {
 		iconName = "Pumpkaboo";
+	}
+	if (poke.name === "Ogerpon-Teal-Tera") {
+		iconName = "Ogerpon";
+	}
+	if (poke.name === "Ogerpon-Wellspring-Tera") {
+		iconName = "Ogerpon-Wellspring";
+	}
+	if (poke.name === "Ogerpon-Hearthflame-Tera") {
+		iconName = "Ogerpon-Hearthflame";
+	}
+	if (poke.name === "Ogerpon-Cornerstone-Tera") {
+		iconName = "Ogerpon-Cornerstone";
+	}
+	if (poke.name === "Polteageist-Antique") {
+		iconName = "Polteageist";
+	}
+	if (poke.name === "Sinistea-Antique") {
+		iconName = "Sinistea";
+	}
+	if (poke.name === "Poltchageist-Artisan") {
+		iconName = "Poltchageist";
+	}
+	if (poke.name === "Sinistcha-Masterpiece") {
+		iconName = "Sinistcha";
+	}
+	if (poke.name === "Vivillon-Fancy" || poke.name === "Vivillon-Pokeball") {
+		iconName = "Vivillon";
 	}
 	if (poke.name === "Jangmo-o") {
 		iconName = "Jangmo-O";
